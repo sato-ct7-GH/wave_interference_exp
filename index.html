@@ -82,6 +82,14 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #meas label.f input,#meas label.f select{font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
 #meas label.c{display:flex;gap:8px;align-items:center;min-height:36px;font-size:14px}
 #meas label.c input{width:20px;height:20px;accent-color:var(--acc)}
+#meas .mseg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#meas .mseg button{flex:1;min-height:48px;padding:4px 8px;border:0;border-right:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;cursor:pointer}
+#meas .mseg button:last-child{border-right:0}
+#meas .mseg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#meas .mseg button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+#meas #bSend{background:#2b8a3e;border-color:#2b8a3e;color:#fff}
+#meas #sendMsg{font-size:14px;margin-top:8px;line-height:1.6}
+#meas #sendMsg.ok{color:var(--ok);font-weight:700}#meas #sendMsg.err{color:var(--bad);font-weight:700}#meas #sendMsg.go{color:var(--acc);font-weight:700}
 #meas .note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
 #meas #legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-top:6px}
 #meas #legend canvas{flex:1;height:12px;border-radius:4px}
@@ -186,6 +194,27 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 <div class="wrap">
 
 <div class="card">
+  <div class="mseg" id="segUse" role="group" aria-label="測定の使い方">
+    <button type="button" data-v="class" aria-pressed="false">（授業用）測定＋記録送信</button>
+    <button type="button" data-v="free" aria-pressed="true">測定のみ</button>
+  </div>
+  <div id="classBox" hidden>
+    <div class="grid2" style="margin-top:10px">
+      <label class="f">班番号<input type="text" id="iTeam" inputmode="numeric" autocomplete="off" placeholder="例：3"></label>
+    </div>
+    <div class="grid2" style="margin-top:6px">
+      <label class="f">氏名 1<input type="text" id="iName1" autocomplete="off"></label>
+      <label class="f">氏名 2<input type="text" id="iName2" autocomplete="off"></label>
+      <label class="f">氏名 3<input type="text" id="iName3" autocomplete="off"></label>
+      <label class="f">氏名 4<input type="text" id="iName4" autocomplete="off"></label>
+      <label class="f">氏名 5<input type="text" id="iName5" autocomplete="off"></label>
+      <label class="f">氏名 6<input type="text" id="iName6" autocomplete="off"></label>
+    </div>
+    <p class="note">班のメンバーの氏名を入力します（6名まで。空欄があってもかまいません）。測定が終わったら，マップの下の「記録を送信する」を押してください。</p>
+  </div>
+</div>
+
+<div class="card">
   <div class="row">
     <button class="btn pri" id="bMic">マイクを開始</button>
     <button class="btn" id="bDetect" disabled>鳴っている音の周波数に合わせる</button>
@@ -211,6 +240,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <button class="btn" id="bCsv">CSV保存</button>
     <button class="btn" id="bCopy">CSVコピー</button>
     <button class="btn" id="bPng">画像保存</button>
+  </div>
+  <div id="sendBox" hidden style="margin-top:12px">
+    <button class="btn big" id="bSend">記録を送信する</button>
+    <div id="sendMsg" aria-live="polite" aria-atomic="true"></div>
   </div>
 </div>
 
@@ -616,6 +649,90 @@ function dl(blob,name){const a=document.createElement('a');a.href=URL.createObje
 $('bCsv').addEventListener('click',()=>dl(new Blob(['\ufeff'+csv()],{type:'text/csv'}),`干渉マップ_${stamp()}.csv`));
 $('bCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv());setStatus('CSVをコピーしました','ok')}catch(e){setStatus('コピーできませんでした','err')}});
 $('bPng').addEventListener('click',()=>cv.toBlob(b=>b&&dl(b,`干渉マップ_${stamp()}.png`)));
+
+// ---------- （授業用）記録送信 ----------
+// ★★★ 記録送信先のGAS URL（ウェブアプリのURL）★★★
+// 例）const GAS_URL = 'https://script.google.com/macros/s/xxxxx/exec';
+const GAS_URL = 'https://script.google.com/a/macros/gl.pen-kanagawa.ed.jp/s/AKfycbwPuXadab9yc85gwyCEmiaGV0wLfAIo5IMf6jvVyY13zml-SG0tWvOjlEMBZjx46Aa9cQ/exec';
+
+const UKEY='interferenceMeter.class.v1';
+const U={mode:'free',team:'',names:['','','','','',''],lastSent:''};
+try{Object.assign(U,JSON.parse(localStorage.getItem(UKEY)||'{}'))}catch(e){}
+const saveU=()=>{try{localStorage.setItem(UKEY,JSON.stringify(U))}catch(e){}};
+const nameIds=[1,2,3,4,5,6].map(i=>'iName'+i);
+function useUI(){
+  document.querySelectorAll('#segUse button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===U.mode)));
+  $('classBox').hidden=U.mode!=='class';
+  $('sendBox').hidden=U.mode!=='class';
+}
+$('iTeam').value=U.team;
+nameIds.forEach((id,k)=>{$(id).value=U.names[k]||''});
+$('segUse').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;U.mode=b.dataset.v;saveU();useUI()});
+$('iTeam').addEventListener('input',e=>{U.team=e.target.value;saveU()});
+nameIds.forEach((id,k)=>$(id).addEventListener('input',e=>{U.names[k]=e.target.value;saveU()}));
+function sendMsg(t,c){const el=$('sendMsg');el.textContent=t;el.className=c||''}
+
+// 送信するデータをまとめる
+function payload(id){
+  const L=lamCm();let amax=0;for(const k in S.data)amax=Math.max(amax,S.data[k].a);
+  const pts=[];
+  for(let j=0;j<ny();j++)for(let i=0;i<nx();i++){
+    const d=S.data[i+','+j];if(!d)continue;const x=px(i),y=py(j);
+    const dp=Math.abs(Math.hypot(x+S.d/2,y)-Math.hypot(x-S.d/2,y))/L;
+    pts.push([x,y,+(x/L).toFixed(3),+(y/L).toFixed(3),+dp.toFixed(3),+(d.a/amax).toFixed(4),+dB(d.a/amax).toFixed(2),+dB(d.n).toFixed(1),+dB(d.a).toFixed(1),+(dB(d.a)-dB(d.n)).toFixed(1),new Date(d.t).toLocaleString('ja-JP')]);
+  }
+  return{action:'submit',id,team:U.team.trim(),names:U.names.map(s=>(s||'').trim()),
+    f:S.f,temp:S.temp,speed:+speed().toFixed(1),lambda:+L.toFixed(2),d:S.d,phase:S.anti?'逆位相':'同位相',
+    x0:S.x0,x1:S.x1,y0:S.y0,y1:S.y1,step:S.step,total:nx()*ny(),count:pts.length,
+    clientTime:new Date().toLocaleString('ja-JP'),points:pts};
+}
+// 記録されたかをJSONPで確かめる（no-corsの送信は結果を読めないため）
+function checkSent(id){
+  return new Promise((res,rej)=>{
+    const cb='__ifmCheck'+Date.now()+Math.floor(Math.random()*1e5);
+    const s=document.createElement('script');
+    const tm=setTimeout(()=>{clean();rej(new Error('timeout'))},8000);
+    function clean(){clearTimeout(tm);try{delete window[cb]}catch(e){window[cb]=undefined}s.remove()}
+    window[cb]=d=>{clean();res(d)};
+    s.onerror=()=>{clean();rej(new Error('load'))};
+    s.src=GAS_URL+'?action=check&id='+encodeURIComponent(id)+'&callback='+cb;
+    document.head.appendChild(s);
+  });
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let sending=false;
+$('bSend').addEventListener('click',async()=>{
+  if(sending)return;
+  if(!GAS_URL){sendMsg('送信先（GAS_URL）が設定されていません。先生に伝えてください。','err');return}
+  if(!U.team.trim()){sendMsg('班番号を入力してください。','err');$('iTeam').focus();return}
+  const n=Object.keys(S.data).length;
+  if(!n){sendMsg('まだ測定データがありません。','err');return}
+  const sig=[U.team.trim(),S.f,n,S.order[S.order.length-1]||'',(S.data[S.order[S.order.length-1]]||{}).t||''].join('|');
+  if(U.lastSent===sig&&!confirm('このデータはすでに送信済みです。もう一度送信しますか？'))return;
+  if(n<nx()*ny()&&!confirm(`まだ測定していない点があります（${n} / ${nx()*ny()} 点）。このまま送信しますか？`))return;
+  const id='IF'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const body=JSON.stringify(payload(id));
+  sending=true;$('bSend').disabled=true;
+  let posted=false;
+  for(let a=1;a<=3&&!posted;a++){
+    sendMsg(a===1?'送信中…':`再送信中…（${a}/3）`,'go');
+    try{await fetch(GAS_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body});posted=true}
+    catch(e){if(a<3)await wait(2000)}
+  }
+  let ok=false;
+  if(posted){
+    sendMsg('記録を確認しています…','go');
+    for(let a=1;a<=3&&!ok;a++){
+      try{const r=await checkSent(id);ok=!!(r&&r.found)}catch(e){}
+      if(!ok&&a<3)await wait(2000);
+    }
+  }
+  sending=false;$('bSend').disabled=false;
+  if(ok){U.lastSent=sig;saveU();sendMsg(`✅ 記録しました（${U.team.trim()}班・${n}点）。お疲れさまでした！`,'ok')}
+  else if(posted)sendMsg('送信はしましたが，記録されたことを確認できませんでした。先生にスプレッドシートを確認してもらうか，もう一度送信してください。','err');
+  else sendMsg('❌ 送信できませんでした。ネットワークを確認して，もう一度送信してください。','err');
+});
+useUI();
 
 window.addEventListener('resize',layout);
 window.meterShow=()=>{layout()};
