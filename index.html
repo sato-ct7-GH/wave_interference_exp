@@ -3,44 +3,186 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>音の干渉マップ測定</title>
+<title>音の干渉実験（音源・測定）</title>
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1b1f27;--sub:#5b6472;--line:#d6dbe3;--acc:#e8590c;--ok:#2b8a3e;--bad:#c92a2a}
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1b1f27;--sub:#5b6472;--line:#d6dbe3;--acc:#e8590c;--ok:#2b8a3e;--bad:#c92a2a;--s1:#1f5fd6;--s2:#e0342b}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{padding:10px 14px 4px}
-h1{font-size:19px;margin:0}
-.wrap{max-width:900px;margin:0 auto;padding:0 10px 30px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
-.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn.big{width:100%;min-height:64px;font-size:20px}
-.btn:disabled{opacity:.45}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.meter{position:relative;height:16px;background:#e9ecef;border-radius:8px;overflow:hidden;margin:6px 0 2px}
-.meter i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);width:0}
-.meter b{position:absolute;top:0;bottom:0;width:2px;background:#495057}
-.live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:13px;color:var(--sub)}
-.live strong{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
-#mapBox{position:relative;width:100%;touch-action:manipulation}
-#map{display:block;width:100%;border-radius:8px;background:#fff}
-#info{font-size:14px;min-height:42px;margin-top:6px;font-variant-numeric:tabular-nums}
-#status{font-weight:700;font-size:16px;text-align:center;min-height:24px;margin:6px 0}
-#status.go{color:var(--acc)}#status.ok{color:var(--ok)}#status.err{color:var(--bad)}
-details summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}
-.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-top:6px}
-label.f{display:flex;flex-direction:column;font-size:13px;color:var(--sub)}
-label.f input,label.f select{font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
-label.c{display:flex;gap:8px;align-items:center;min-height:36px;font-size:14px}
-label.c input{width:20px;height:20px;accent-color:var(--acc)}
-.note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
-#legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-top:6px}
-#legend canvas{flex:1;height:12px;border-radius:4px}
+.mode{display:none}.mode.show{display:block}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 -10px 4px;background:var(--bg);border-bottom:1px solid var(--line)}
+.top b{display:block;font-size:18px;line-height:1.2}.top small{color:var(--sub);font-size:12.5px}
+.back{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;flex:none}
+.back:focus-visible,.pick:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#home{max-width:640px;margin:0 auto;padding:24px 16px 30px}
+#home h1{font-size:clamp(24px,6vw,32px);line-height:1.2;margin:8px 0 6px}
+#home p{color:var(--sub);margin:0 0 20px}
+.pick{display:flex;align-items:center;gap:16px;width:100%;text-align:left;padding:20px 18px;margin:0 0 14px;border-radius:16px;border:2px solid var(--line);background:#fff;color:var(--ink);font:inherit;cursor:pointer}
+.pick svg{flex:none;width:64px;height:64px}
+.pick b{display:block;font-size:24px}.pick span{color:var(--sub);font-size:14px}
+.pick.a{border-color:var(--acc)}.pick.m{border-color:var(--s1)}
+.fig{display:block;width:100%;max-width:420px;margin:6px auto 20px}
+#src .wrap{max-width:640px;margin:0 auto;padding:0 10px 30px}
+#src h1{font-size:19px;margin:10px 4px 2px}
+#src .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+#src h2{font-size:13px;color:var(--sub);margin:0 0 6px;font-weight:700}
+#src .btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+#src .btn:focus-visible,#src input:focus-visible,#src select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#src #bPlay{width:100%;min-height:72px;font-size:22px;background:var(--acc);border-color:var(--acc);color:#fff}
+#src #bPlay.on{background:#1b1f27;border-color:#1b1f27}
+#src .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#src .seg button{flex:1;min-height:46px;border:0;border-right:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+#src .seg button:last-child{border-right:0}
+#src .seg button.on{background:var(--ink);color:#fff}
+#src .freq{display:flex;align-items:center;gap:6px}
+#src .freq input{flex:1;font-size:28px;font-weight:800;text-align:center;min-height:56px;border:1px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums;color:var(--ink);background:#fff}
+#src .freq .btn{min-width:52px;font-size:18px}
+#src .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#src .chips .btn{min-height:38px;padding:0 10px;font-weight:600}
+#src .sl{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center;margin:6px 0}
+#src .sl b{justify-self:end;font-variant-numeric:tabular-nums}
+#src .sl input{grid-column:1/-1;width:100%;height:30px;accent-color:var(--acc)}
+#src .sl.l input{accent-color:var(--s1)}
+#src .sl.r input{accent-color:var(--s2)}
+#src #sStatus{text-align:center;font-weight:700;font-size:16px;margin:8px 0 0;min-height:24px}
+#src .note{font-size:13px;color:var(--sub);margin:6px 0 0}
+#src .spk{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 2px}
+#src .spk div{flex:1;text-align:center;padding:8px 4px;border-radius:10px;border:2px solid;font-weight:800;transition:opacity .2s}
+#src .spk .a{border-color:var(--s1);color:var(--s1)}
+#src .spk .b{border-color:var(--s2);color:var(--s2)}
+#src .spk .off{opacity:.25}
+#src .spk span{font-size:13px;color:var(--sub)}
+#src label.f{display:flex;align-items:center;gap:8px;font-size:14px}
+#src label.f input{width:80px;font-size:16px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px}
+@media (prefers-reduced-motion:reduce){}
+#meas header{padding:10px 14px 4px}
+#meas h1{font-size:19px;margin:0}
+#meas .wrap{max-width:900px;margin:0 auto;padding:0 10px 30px}
+#meas .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+#meas .btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+#meas .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#meas .btn.big{width:100%;min-height:64px;font-size:20px}
+#meas .btn:disabled{opacity:.45}
+#meas .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#meas .meter{position:relative;height:16px;background:#e9ecef;border-radius:8px;overflow:hidden;margin:6px 0 2px}
+#meas .meter i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);width:0}
+#meas .meter b{position:absolute;top:0;bottom:0;width:2px;background:#495057}
+#meas .live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:13px;color:var(--sub)}
+#meas .live strong{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+#meas #mapBox{position:relative;width:100%;touch-action:manipulation}
+#meas #map{display:block;width:100%;border-radius:8px;background:#fff}
+#meas #info{font-size:14px;min-height:42px;margin-top:6px;font-variant-numeric:tabular-nums}
+#meas #status{font-weight:700;font-size:16px;text-align:center;min-height:24px;margin:6px 0}
+#meas #status.go{color:var(--acc)}
+#meas #status.ok{color:var(--ok)}
+#meas #status.err{color:var(--bad)}
+#meas details summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}
+#meas .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-top:6px}
+#meas label.f{display:flex;flex-direction:column;font-size:13px;color:var(--sub)}
+#meas label.f input,#meas label.f select{font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+#meas label.c{display:flex;gap:8px;align-items:center;min-height:36px;font-size:14px}
+#meas label.c input{width:20px;height:20px;accent-color:var(--acc)}
+#meas .note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
+#meas #legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-top:6px}
+#meas #legend canvas{flex:1;height:12px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header class="wrap" style="padding-bottom:0"><h1>音の干渉マップ測定（マイク用）</h1></header>
+<section id="home" class="mode">
+  <h1>2つの音源による音の干渉実験</h1>
+  <p>このスマホの役割を選んでください。音源用に1台，測定用に1台を使います。</p>
+  <svg class="fig" viewBox="0 0 420 150" role="img" aria-label="2つのスピーカーと測定用スマホの配置図">
+    <g fill="none" stroke-width="2">
+      <circle cx="150" cy="30" r="40" stroke="#1f5fd6" opacity=".35"/><circle cx="150" cy="30" r="80" stroke="#1f5fd6" opacity=".25"/><circle cx="150" cy="30" r="120" stroke="#1f5fd6" opacity=".15"/>
+      <circle cx="270" cy="30" r="40" stroke="#e0342b" opacity=".35"/><circle cx="270" cy="30" r="80" stroke="#e0342b" opacity=".25"/><circle cx="270" cy="30" r="120" stroke="#e0342b" opacity=".15"/>
+    </g>
+    <rect x="136" y="16" width="28" height="28" rx="6" fill="#1f5fd6"/><rect x="256" y="16" width="28" height="28" rx="6" fill="#e0342b"/>
+    <text x="150" y="62" text-anchor="middle" font-size="14" font-weight="700" fill="#1f5fd6">S₁（L）</text>
+    <text x="270" y="62" text-anchor="middle" font-size="14" font-weight="700" fill="#e0342b">S₂（R）</text>
+    <rect x="300" y="92" width="26" height="46" rx="5" fill="#1b1f27"/><rect x="303" y="97" width="20" height="34" rx="2" fill="#fff"/>
+    <text x="340" y="120" font-size="13" fill="#5b6472">測定</text>
+  </svg>
+  <button class="pick a" data-go="source">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="20" width="16" height="24" rx="3" fill="#e8590c"/><path d="M24 20 40 8v48L24 44z" fill="#e8590c"/><path d="M46 22q6 10 0 20M52 16q10 16 0 32" stroke="#e8590c" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+    <div><b>音源</b><span>ステレオの左右から2つのスピーカーで同じ音を出す</span></div>
+  </button>
+  <button class="pick m" data-go="measure">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="6" width="20" height="32" rx="10" fill="#1f5fd6"/><path d="M14 30q0 18 18 18t18-18" stroke="#1f5fd6" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M32 48v10M22 58h20" stroke="#1f5fd6" stroke-width="4" stroke-linecap="round"/></svg>
+    <div><b>測定</b><span>マイクで音の大小を測り，2次元マップにする</span></div>
+  </button>
+</section>
+<section id="src" class="mode">
+<div class="wrap">
+<div class="top"><button class="back" data-go="home" aria-label="はじめの画面に戻る">← 戻る</button><div><b>音源モード</b><small>2つのスピーカーから同じ音を出す</small></div></div>
+
+<div class="card">
+  <div class="spk">
+    <div class="a" id="vL">S₁（左 L）</div><span id="vPh">同位相</span><div class="b" id="vR">S₂（右 R）</div>
+  </div>
+  <button class="btn" id="bPlay">音を出す</button>
+  <div id="sStatus"></div>
+</div>
+
+<div class="card">
+  <h2>周波数</h2>
+  <div class="freq">
+    <button class="btn" data-df="-10">−10</button><button class="btn" data-df="-1">−1</button>
+    <input type="number" id="sF" inputmode="numeric" min="100" max="12000" step="1" aria-label="周波数 Hz">
+    <button class="btn" data-df="1">＋1</button><button class="btn" data-df="10">＋10</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="row" style="margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <label class="f">気温<input type="number" id="sT" step="1">℃</label>
+    <span id="sLam" style="font-weight:700"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>2つの波源の位相</h2>
+  <div class="seg" id="segPh">
+    <button data-v="0" class="on">同位相</button>
+    <button data-v="180">逆位相</button>
+  </div>
+  <div class="sl"><span>位相差（S₂ が S₁ より進む角）</span><b id="vDeg">0°</b><input type="range" id="rPh" min="0" max="345" step="15" value="0"></div>
+</div>
+
+<div class="card">
+  <h2>鳴らすスピーカー</h2>
+  <div class="seg" id="segCh">
+    <button data-v="both" class="on">両方</button>
+    <button data-v="L">S₁ だけ</button>
+    <button data-v="R">S₂ だけ</button>
+  </div>
+  <p class="note">片方だけ鳴らすと，配線の左右の確認や，1つの波源だけのときの音の分布の測定ができます。</p>
+</div>
+
+<div class="card">
+  <h2>音量</h2>
+  <div class="sl"><span>全体</span><b id="vV">60 %</b><input type="range" id="rV" min="0" max="100" step="1" value="60"></div>
+  <div class="sl l"><span>S₁（左）の調整</span><b id="vGL">100 %</b><input type="range" id="rGL" min="0" max="100" step="1" value="100"></div>
+  <div class="sl r"><span>S₂（右）の調整</span><b id="vGR">100 %</b><input type="range" id="rGR" min="0" max="100" step="1" value="100"></div>
+  <p class="note">2つのスピーカーの音の大きさをそろえるには，測定用スマホを S₁ と S₂ から同じ距離の点に置き，片方ずつ鳴らして「目標音」の dB が同じになるように調整します。</p>
+</div>
+
+<div class="card">
+<details>
+  <summary style="font-weight:700;min-height:36px;cursor:pointer">つなぎ方と注意</summary>
+  <ul class="note" style="font-size:13.5px;padding-left:1.2em">
+    <li>スマホのイヤホン端子（または USB-C／Lightning →3.5 mm 変換アダプタ）から，ステレオの左（L）と右（R）を別々のスピーカーにつなぎます。例：「ステレオミニ → 左右2本に分かれる分配ケーブル」＋アンプ内蔵の小型スピーカー2台，または小型ステレオアンプ＋ケーブルの長いスピーカー2個。</li>
+    <li>左右が一体の Bluetooth スピーカーは 2 つの波源を離して置けないので向きません。Bluetooth は遅れが入ることもあるので有線がおすすめです。</li>
+    <li>L を S₁，R を S₂ として，測定用アプリの座標（S₁ が左，S₂ が右）に合わせて置きます。</li>
+    <li>2つのスピーカーは同じ機種・同じ向きにします。機種が違うと音の出るタイミングがずれ，「同位相」でも位相がずれることがあります。そのときは位相差スライダーでずらして合わせられます。</li>
+    <li>iPhone は消音スイッチが入っていると音が出ないことがあります。音が出ないときは消音スイッチを切ってください。</li>
+    <li>耳に近づけて大きな音を長く聞かないでください。</li>
+  </ul>
+</details>
+</div>
+</div>
+
+</section>
+<section id="meas" class="mode">
+<div class="top"><button class="back" data-go="home" aria-label="はじめの画面に戻る">← 戻る</button><div><b>測定モード</b><small>マイクで音の大小を測ってマップにする</small></div></div>
 <div class="wrap">
 
 <div class="card">
@@ -111,6 +253,121 @@ label.c input{width:20px;height:20px;accent-color:var(--acc)}
 </div>
 </div>
 
+</section>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='interferenceSource.v1';
+let S={f:1700,temp:20,deg:0,ch:'both',vol:60,gL:100,gR:100};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+let ac=null,master=null,gL=null,gR=null,oL=null,oR=null,playing=false,wake=null;
+const FADE=0.03;
+
+function setupAudio(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  ac=new AC();
+  const mg=ac.createChannelMerger(2);
+  master=ac.createGain();master.gain.value=0;
+  gL=ac.createGain();gR=ac.createGain();
+  gL.connect(mg,0,0);gR.connect(mg,0,1);
+  mg.connect(master);master.connect(ac.destination);
+  try{ac.destination.channelCount=2;ac.destination.channelCountMode='explicit';ac.destination.channelInterpretation='discrete'}catch(e){}
+}
+// S₁: sin(ωt)，S₂: sin(ωt+φ) を同じ時刻に開始して位相をそろえる
+function startPair(t0){
+  const ph=S.deg*Math.PI/180;
+  const wL=ac.createPeriodicWave(new Float32Array([0,0]),new Float32Array([0,1]),{disableNormalization:true});
+  const wR=ac.createPeriodicWave(new Float32Array([0,Math.sin(ph)]),new Float32Array([0,Math.cos(ph)]),{disableNormalization:true});
+  oL=ac.createOscillator();oR=ac.createOscillator();
+  oL.setPeriodicWave(wL);oR.setPeriodicWave(wR);
+  oL.frequency.value=S.f;oR.frequency.value=S.f;
+  oL.connect(gL);oR.connect(gR);
+  oL.start(t0);oR.start(t0);
+}
+function stopPair(t){
+  if(oL){try{oL.stop(t);oR.stop(t)}catch(e){}oL=oR=null}
+}
+function applyGains(){
+  if(!ac)return;
+  const t=ac.currentTime;
+  gL.gain.setTargetAtTime(S.ch==='R'?0:S.gL/100,t,0.01);
+  gR.gain.setTargetAtTime(S.ch==='L'?0:S.gR/100,t,0.01);
+  master.gain.setTargetAtTime(playing?Math.pow(S.vol/100,2)*0.9:0,t,FADE/3);
+}
+// 位相や周波数の変更：一度フェードアウトして同時に鳴らし直す
+function restart(){
+  if(!ac||!playing){return}
+  const t=ac.currentTime;
+  master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);
+  master.gain.linearRampToValueAtTime(0,t+FADE);
+  stopPair(t+FADE+0.005);
+  startPair(t+FADE+0.01);
+  master.gain.setValueAtTime(0,t+FADE+0.01);
+  master.gain.linearRampToValueAtTime(Math.pow(S.vol/100,2)*0.9,t+FADE*2+0.01);
+}
+async function play(){
+  if(!ac)setupAudio();
+  if(ac.state!=='running')await ac.resume();
+  playing=true;
+  applyGains();master.gain.cancelScheduledValues(ac.currentTime);master.gain.setValueAtTime(0,ac.currentTime);
+  startPair(ac.currentTime+0.02);
+  master.gain.linearRampToValueAtTime(Math.pow(S.vol/100,2)*0.9,ac.currentTime+0.02+FADE*2);
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  ui();
+window.srcHide=()=>{if(playing)stop()};
+}
+function stop(){
+  if(!ac)return;
+  const t=ac.currentTime;playing=false;
+  master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);master.gain.linearRampToValueAtTime(0,t+FADE);
+  stopPair(t+FADE+0.01);
+  try{wake&&wake.release();wake=null}catch(e){}
+  ui();
+}
+$('bPlay').addEventListener('click',()=>{playing?stop():play().catch(e=>{$('sStatus').textContent='音を出せません：'+e.message})});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&playing){try{if(ac.state!=='running')await ac.resume();wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+
+// ---------- 表示 ----------
+const lam=()=> (331.5+0.6*S.temp)/S.f*100;
+function phName(){return S.deg===0?'同位相':S.deg===180?'逆位相':`位相差 ${S.deg}°`}
+function ui(){
+  $('sF').value=S.f;$('sT').value=S.temp;
+  $('sLam').textContent=`波長 λ ≈ ${lam().toFixed(1)} cm（音速 ${(331.5+0.6*S.temp).toFixed(1)} m/s）`;
+  $('rPh').value=S.deg;$('vDeg').textContent=S.deg+'°';
+  document.querySelectorAll('#segPh button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S.deg));
+  document.querySelectorAll('#segCh button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.ch));
+  $('vV').textContent=S.vol+' %';$('rV').value=S.vol;
+  $('vGL').textContent=S.gL+' %';$('rGL').value=S.gL;$('vGR').textContent=S.gR+' %';$('rGR').value=S.gR;
+  $('vPh').textContent=S.ch==='both'?phName():'片方のみ';
+  $('vL').classList.toggle('off',S.ch==='R'||!playing);$('vR').classList.toggle('off',S.ch==='L'||!playing);
+  $('bPlay').textContent=playing?'止める':'音を出す';$('bPlay').classList.toggle('on',playing);
+  $('sStatus').textContent=playing?`${S.f} Hz を出しています（${S.ch==='both'?phName():S.ch==='L'?'S₁ だけ':'S₂ だけ'}）`:'';
+}
+function setF(f){
+  f=Math.round(Math.max(100,Math.min(12000,f)));if(!isFinite(f))return;
+  S.f=f;save();
+  if(oL&&ac){const t=ac.currentTime;oL.frequency.setValueAtTime(f,t);oR.frequency.setValueAtTime(f,t)}
+  ui();
+}
+document.querySelectorAll('[data-df]').forEach(b=>b.addEventListener('click',()=>setF(S.f+ +b.dataset.df)));
+$('sF').addEventListener('change',e=>setF(+e.target.value));
+$('sT').addEventListener('change',e=>{const v=+e.target.value;if(isFinite(v)){S.temp=v;save()}ui()});
+// 波長がきりのよい値になる周波数の候補
+$('chips').innerHTML=[1000,1700,2000,3400].map(f=>`<button class="btn" data-f="${f}">${f} Hz</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)setF(+b.dataset.f)});
+function setDeg(d){S.deg=((d%360)+360)%360;save();restart();ui()}
+$('segPh').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setDeg(+b.dataset.v)});
+$('rPh').addEventListener('input',e=>setDeg(+e.target.value));
+$('segCh').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ch=b.dataset.v;save();applyGains();ui()});
+$('rV').addEventListener('input',e=>{S.vol=+e.target.value;save();applyGains();ui()});
+$('rGL').addEventListener('input',e=>{S.gL=+e.target.value;save();applyGains();ui()});
+$('rGR').addEventListener('input',e=>{S.gR=+e.target.value;save();applyGains();ui()});
+ui();
+}
+</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -361,8 +618,29 @@ $('bCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writ
 $('bPng').addEventListener('click',()=>cv.toBlob(b=>b&&dl(b,`干渉マップ_${stamp()}.png`)));
 
 window.addEventListener('resize',layout);
+window.meterShow=()=>{layout()};
 fillUI();layout();
 if(!Object.keys(S.data).length)$('dSet').open=true;
+}
+</script>
+<script>
+{
+const modes={home:'home',source:'src',measure:'meas'};
+function show(){
+  const h=location.hash.slice(1),k=modes[h]?h:'home';
+  for(const [name,id] of Object.entries(modes))document.getElementById(id).classList.toggle('show',name===k);
+  if(k!=='source'&&window.srcHide)window.srcHide();
+  if(k==='measure'&&window.meterShow)window.meterShow();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-go]');if(!b)return;
+  const g=b.dataset.go;
+  if(g==='home'){if(history.state==='m')history.back();else{history.replaceState(null,'',location.pathname+location.search);show()}return}
+  history.pushState('m','','#'+g);show();
+});
+addEventListener('hashchange',show);addEventListener('popstate',show);
+show();
 }
 </script>
 </body>
