@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>音の干渉マップ測定</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1b1f27;--sub:#5b6472;--line:#d6dbe3;--acc:#e8590c;--ok:#2b8a3e;--bad:#c92a2a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:10px 14px 4px}
+h1{font-size:19px;margin:0}
+.wrap{max-width:900px;margin:0 auto;padding:0 10px 30px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.big{width:100%;min-height:64px;font-size:20px}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.meter{position:relative;height:16px;background:#e9ecef;border-radius:8px;overflow:hidden;margin:6px 0 2px}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);width:0}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:#495057}
+.live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:13px;color:var(--sub)}
+.live strong{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+#mapBox{position:relative;width:100%;touch-action:manipulation}
+#map{display:block;width:100%;border-radius:8px;background:#fff}
+#info{font-size:14px;min-height:42px;margin-top:6px;font-variant-numeric:tabular-nums}
+#status{font-weight:700;font-size:16px;text-align:center;min-height:24px;margin:6px 0}
+#status.go{color:var(--acc)}#status.ok{color:var(--ok)}#status.err{color:var(--bad)}
+details summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-top:6px}
+label.f{display:flex;flex-direction:column;font-size:13px;color:var(--sub)}
+label.f input,label.f select{font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+label.c{display:flex;gap:8px;align-items:center;min-height:36px;font-size:14px}
+label.c input{width:20px;height:20px;accent-color:var(--acc)}
+.note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
+#legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-top:6px}
+#legend canvas{flex:1;height:12px;border-radius:4px}
+</style>
+</head>
+<body>
+<header class="wrap" style="padding-bottom:0"><h1>音の干渉マップ測定（マイク用）</h1></header>
+<div class="wrap">
+
+<div class="card">
+  <div class="row">
+    <button class="btn pri" id="bMic">マイクを開始</button>
+    <button class="btn" id="bDetect" disabled>鳴っている音の周波数に合わせる</button>
+  </div>
+  <div class="meter"><i id="mBar"></i><b id="mNoise"></b></div>
+  <div class="live">
+    <div>目標音 <span id="lF">1700 Hz</span><strong id="lSig">— dB</strong></div>
+    <div>雑音<strong id="lNoise">— dB</strong></div>
+    <div>SN比<strong id="lSnr">— dB</strong></div>
+  </div>
+  <p class="note" id="lPeak">最も強い音：—</p>
+</div>
+
+<div class="card">
+  <div id="mapBox"><canvas id="map"></canvas></div>
+  <div id="legend"><span id="lgMin">弱</span><canvas id="lg" width="256" height="1"></canvas><span id="lgMax">強</span></div>
+  <div id="info">マス目の点をタップして選び，スマホをその位置に置いて「測定」を押してください。</div>
+  <div id="status"></div>
+  <button class="btn big pri" id="bMeasure" disabled>この点を測定</button>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" id="bUndo">1つ戻す</button>
+    <button class="btn" id="bClear">全消去</button>
+    <button class="btn" id="bCsv">CSV保存</button>
+    <button class="btn" id="bCopy">CSVコピー</button>
+    <button class="btn" id="bPng">画像保存</button>
+  </div>
+</div>
+
+<div class="card">
+<details id="dSet">
+  <summary>設定（周波数・測定範囲・波源の位置）</summary>
+  <div class="grid2">
+    <label class="f">音の周波数 f [Hz]<input type="number" id="iF" step="1" min="100" max="15000"></label>
+    <label class="f">気温 [℃]<input type="number" id="iT" step="1"></label>
+    <label class="f">波源の間隔 S₁S₂ [cm]<input type="number" id="iD" step="1" min="1"></label>
+    <label class="f">波源の位相<select id="iPh"><option value="0">同位相</option><option value="1">逆位相</option></select></label>
+    <label class="f">x の最小 [cm]<input type="number" id="iX0" step="1"></label>
+    <label class="f">x の最大 [cm]<input type="number" id="iX1" step="1"></label>
+    <label class="f">y の最小 [cm]<input type="number" id="iY0" step="1"></label>
+    <label class="f">y の最大 [cm]<input type="number" id="iY1" step="1"></label>
+    <label class="f">測定点の間隔 [cm]<input type="number" id="iSt" step="0.5" min="1"></label>
+    <label class="f">1点の測定時間 [秒]<input type="number" id="iDur" step="0.5" min="0.5" max="5"></label>
+    <label class="f">色の目盛り<select id="iSc"><option value="lin">振幅（最大を1とする）</option><option value="db">デシベル（30 dB幅）</option></select></label>
+  </div>
+  <label class="c"><input type="checkbox" id="iAuto">測定後，次の点へ自動で進む</label>
+  <label class="c"><input type="checkbox" id="iTap">点をタップしたらすぐ測定する</label>
+  <label class="c"><input type="checkbox" id="iTh">理論上の強め合う線・弱め合う線を重ねる（答え）</label>
+  <p class="note" id="lam"></p>
+  <p class="note">座標：S₁S₂ の中点を原点，S₁→S₂ の向きを x 軸，スピーカーから離れる向きを y 軸とします。S₁ は (−d/2, 0)，S₂ は (d/2, 0) です。測定範囲や間隔を変えると，それまでの測定データは消えます。</p>
+</details>
+</div>
+
+<div class="card">
+<details>
+  <summary>使い方と注意</summary>
+  <ol class="note" style="font-size:13.5px;padding-left:1.3em">
+    <li>音源用スマホから 2 つのスピーカーで同じ周波数の音を出します。</li>
+    <li>このページで「マイクを開始」を押し，マイクを許可します。「鳴っている音の周波数に合わせる」で f を合わせます。</li>
+    <li>机や床に方眼を貼り，スピーカーの位置を設定と同じにします。</li>
+    <li>マス目の点をタップし，スマホのマイク（下端の穴）をその点に置いて「測定」を押します。押した直後の 0.5 秒は手ぶれの音を避けるため測りません。</li>
+    <li>測定中はスマホの向きを常に同じにし，体でスピーカーの音をさえぎらないようにします。</li>
+  </ol>
+  <p class="note">マイクは HTTPS のページでしか使えません（GitHub Pages なら可）。iPhone は消音スイッチに関係なく録音できますが，イヤホンを挿しているとそちらのマイクになることがあります。データはこの端末のブラウザに自動保存されます。</p>
+</details>
+</div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='interferenceMeter.v1';
+const DEF={f:1700,temp:20,d:40,anti:false,x0:-40,x1:40,y0:10,y1:60,step:5,dur:1,scale:'lin',auto:true,tap:false,theory:false,data:{},order:[]};
+let S;
+try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=Object.assign({},DEF)}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+const nx=()=>Math.max(1,Math.round((S.x1-S.x0)/S.step)+1);
+const ny=()=>Math.max(1,Math.round((S.y1-S.y0)/S.step)+1);
+const px=i=>+(S.x0+i*S.step).toFixed(2), py=j=>+(S.y0+j*S.step).toFixed(2);
+const speed=()=>331.5+0.6*S.temp;
+const lamCm=()=>speed()/S.f*100;
+let sel={i:0,j:0};
+
+// ---------- 設定UI ----------
+const fields=[['iF','f',Number],['iT','temp',Number],['iD','d',Number],['iX0','x0',Number],['iX1','x1',Number],['iY0','y0',Number],['iY1','y1',Number],['iSt','step',Number],['iDur','dur',Number]];
+const gridKeys=['x0','x1','y0','y1','step'];
+function fillUI(){
+  fields.forEach(([id,k])=>$(id).value=S[k]);
+  $('iPh').value=S.anti?'1':'0';$('iSc').value=S.scale;
+  $('iAuto').checked=S.auto;$('iTap').checked=S.tap;$('iTh').checked=S.theory;
+  updLam();
+}
+function updLam(){
+  const L=lamCm();
+  $('lam').textContent=`音速 ${speed().toFixed(1)} m/s，波長 λ = ${L.toFixed(1)} cm，波源の間隔 = ${(S.d/L).toFixed(2)} λ，測定点の間隔 = ${(S.step/L).toFixed(2)} λ`;
+  $('lF').textContent=Math.round(S.f)+' Hz';
+}
+fields.forEach(([id,k])=>$(id).addEventListener('change',e=>{
+  const v=Number(e.target.value);
+  if(!isFinite(v)){e.target.value=S[k];return}
+  if(gridKeys.includes(k)&&Object.keys(S.data).length&&v!==S[k]){
+    if(!confirm('測定範囲を変えると，これまでの測定データが消えます。よろしいですか？')){e.target.value=S[k];return}
+    S.data={};S.order=[];
+  }
+  S[k]=v;
+  if(S.x1<S.x0)[S.x0,S.x1]=[S.x1,S.x0];
+  if(S.y1<S.y0)[S.y0,S.y1]=[S.y1,S.y0];
+  if(S.step<0.5)S.step=0.5;
+  if(nx()*ny()>2500){alert('測定点が多すぎます（2500点まで）。間隔を広げてください。');S.step=Math.max(S.step,Math.sqrt((S.x1-S.x0)*(S.y1-S.y0)/2400))}
+  sel.i=Math.min(sel.i,nx()-1);sel.j=Math.min(sel.j,ny()-1);
+  if(k==='f')makeTables();
+  fillUI();save();layout();
+}));
+$('iPh').addEventListener('change',e=>{S.anti=e.target.value==='1';save();draw()});
+$('iSc').addEventListener('change',e=>{S.scale=e.target.value;save();draw()});
+$('iAuto').addEventListener('change',e=>{S.auto=e.target.checked;save()});
+$('iTap').addEventListener('change',e=>{S.tap=e.target.checked;save()});
+$('iTh').addEventListener('change',e=>{S.theory=e.target.checked;save();draw()});
+
+// ---------- マイクと信号処理 ----------
+let ac=null,an=null,buf=null,spec=null,N=8192,tab=null,wake=null;
+const OFFS=[0,-90,-60,60,90]; // 目標周波数と雑音推定用の周波数(Hz差)
+const live={sig:0,noise:0};
+function makeTables(){
+  if(!ac)return;
+  const fs=ac.sampleRate;tab=[];let wsum=0;const w=new Float32Array(N);
+  for(let n=0;n<N;n++){w[n]=0.5-0.5*Math.cos(2*Math.PI*n/(N-1));wsum+=w[n]}
+  for(const o of OFFS){
+    const f=S.f+o,c=new Float32Array(N),s=new Float32Array(N),k=2*Math.PI*f/fs;
+    for(let n=0;n<N;n++){c[n]=w[n]*Math.cos(k*n);s[n]=w[n]*Math.sin(k*n)}
+    tab.push({c,s});
+  }
+  tab.norm=2/wsum;
+}
+function binAmp(t){let I=0,Q=0;for(let n=0;n<N;n++){I+=buf[n]*t.c[n];Q+=buf[n]*t.s[n]}return Math.hypot(I,Q)*tab.norm}
+const dB=a=>20*Math.log10(Math.max(a,1e-9));
+
+$('bMic').addEventListener('click',async()=>{
+  if(ac){return}
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('このブラウザ（またはhttpのページ）ではマイクが使えません');
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+    const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
+    if(ac.state==='suspended')await ac.resume();
+    const src=ac.createMediaStreamSource(stream);
+    an=ac.createAnalyser();an.fftSize=N;an.smoothingTimeConstant=0;src.connect(an);
+    buf=new Float32Array(N);spec=new Float32Array(an.frequencyBinCount);
+    makeTables();
+    $('bMic').textContent='マイク動作中';$('bMic').disabled=true;$('bDetect').disabled=false;$('bMeasure').disabled=false;
+    try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+    document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}if(ac.state!=='running')ac.resume()}});
+    setStatus('');
+    requestAnimationFrame(loop);
+  }catch(e){ac=null;setStatus('マイクを開始できません：'+(e.message||e.name),'err')}
+});
+
+let peakF=0,lastPeak=0;
+function findPeak(){
+  an.getFloatFrequencyData(spec);
+  const fs=ac.sampleRate,df=fs/N,lo=Math.ceil(150/df),hi=Math.min(spec.length-2,Math.floor(12000/df));
+  let m=lo;for(let k=lo;k<=hi;k++)if(spec[k]>spec[m])m=k;
+  const a=spec[m-1],b=spec[m],c=spec[m+1],p=0.5*(a-c)/(a-2*b+c||1);
+  peakF=(m+(isFinite(p)?p:0))*df;
+  $('lPeak').textContent=`最も強い音：${peakF.toFixed(0)} Hz（${b.toFixed(0)} dB）`;
+}
+$('bDetect').addEventListener('click',()=>{if(!peakF)return;S.f=Math.round(peakF);makeTables();fillUI();save();draw();setStatus(`周波数を ${S.f} Hz に合わせました`,'ok')});
+
+// ---------- 測定 ----------
+let meas=null;
+function startMeasure(){
+  if(!ac||meas)return;
+  const now=performance.now();
+  meas={i:sel.i,j:sel.j,settle:now+500,end:now+500+S.dur*1000,p:0,n:0,cnt:0};
+  $('bMeasure').disabled=true;setStatus('測定中… 動かさないで','go');
+}
+function finishMeasure(){
+  const m=meas;meas=null;$('bMeasure').disabled=false;
+  if(!m.cnt){setStatus('測定できませんでした','err');return}
+  const a=Math.sqrt(m.p/m.cnt),n=Math.sqrt(m.n/m.cnt),key=m.i+','+m.j;
+  S.data[key]={a,n,t:Date.now()};S.order=S.order.filter(k=>k!==key);S.order.push(key);save();
+  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  setStatus(`記録しました（SN比 ${(dB(a)-dB(n)).toFixed(0)} dB）`,dB(a)-dB(n)<10?'err':'ok');
+  if(S.auto)advance();
+  draw();showInfo();
+}
+function advance(){
+  const X=nx(),Y=ny(),seq=[];
+  for(let j=0;j<Y;j++)for(let k=0;k<X;k++)seq.push({i:j%2?X-1-k:k,j});
+  const cur=seq.findIndex(p=>p.i===sel.i&&p.j===sel.j);
+  for(let s=1;s<=seq.length;s++){const p=seq[(cur+s)%seq.length];if(!S.data[p.i+','+p.j]){sel={i:p.i,j:p.j};return}}
+}
+$('bMeasure').addEventListener('click',startMeasure);
+
+function loop(){
+  an.getFloatTimeDomainData(buf);
+  const amps=tab.map(binAmp),sig=amps[0],noise=Math.sqrt((amps[1]**2+amps[2]**2+amps[3]**2+amps[4]**2)/4);
+  live.sig=live.sig*0.7+sig*0.3;live.noise=live.noise*0.7+noise*0.3;
+  const now=performance.now();
+  if(meas){
+    if(now>=meas.settle){meas.p+=sig*sig;meas.n+=noise*noise;meas.cnt++}
+    if(now>=meas.end)finishMeasure();
+    else if(now<meas.settle)setStatus('静止してください…','go');
+    else setStatus(`測定中… ${((meas.end-now)/1000).toFixed(1)} 秒`,'go');
+  }
+  const sd=dB(live.sig),nd=dB(live.noise);
+  $('lSig').textContent=sd.toFixed(1)+' dB';$('lNoise').textContent=nd.toFixed(1)+' dB';$('lSnr').textContent=(sd-nd).toFixed(1)+' dB';
+  const toPct=v=>Math.max(0,Math.min(100,(v+100)/100*100));
+  $('mBar').style.width=toPct(sd)+'%';$('mNoise').style.left=toPct(nd)+'%';
+  if(now-lastPeak>300){findPeak();lastPeak=now}
+  requestAnimationFrame(loop);
+}
+
+// ---------- マップ描画 ----------
+const cv=$('map'),ctx=cv.getContext('2d');
+let W=0,H=0,dpr=1,sc=1,ox=0,oy=0,vx0=0,vy0=0;
+const STOPS=[[13,8,135],[84,2,163],[139,10,165],[185,50,137],[219,92,104],[244,136,73],[254,188,43],[240,249,33]];
+function cmap(t){t=Math.max(0,Math.min(1,t))*(STOPS.length-1);const k=Math.min(STOPS.length-2,Math.floor(t)),u=t-k,a=STOPS[k],b=STOPS[k+1];return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*u)).join(',')})`}
+(function(){const g=$('lg').getContext('2d');for(let i=0;i<256;i++){g.fillStyle=cmap(i/255);g.fillRect(i,0,1,1)}})();
+
+function layout(){
+  dpr=window.devicePixelRatio||1;
+  const bw=$('mapBox').clientWidth;
+  const half=S.step/2;
+  vx0=Math.min(S.x0-half,-S.d/2-4);const vx1=Math.max(S.x1+half,S.d/2+4);
+  vy0=Math.min(S.y0-half,-5);const vy1=S.y1+half;
+  const maxH=Math.max(220,window.innerHeight*0.55);
+  sc=Math.min((bw-8)/(vx1-vx0),(maxH-8)/(vy1-vy0));
+  W=bw;H=Math.round((vy1-vy0)*sc+8);ox=(W-(vx1-vx0)*sc)/2;oy=4;
+  cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  draw();showInfo();
+}
+const X=x=>ox+(x-vx0)*sc, Y=y=>oy+(y-vy0)*sc;
+function norm(a,amax){
+  if(S.scale==='db'){return(dB(a/amax)+30)/30}
+  return a/amax;
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const Xn=nx(),Yn=ny(),cs=S.step*sc;
+  let amax=0;for(const k in S.data)amax=Math.max(amax,S.data[k].a);
+  // 測定範囲
+  ctx.fillStyle='#eef0f3';ctx.fillRect(X(S.x0-S.step/2),Y(S.y0-S.step/2),(Xn)*cs,(Yn)*cs);
+  for(let j=0;j<Yn;j++)for(let i=0;i<Xn;i++){
+    const d=S.data[i+','+j],cx=X(px(i)),cy=Y(py(j));
+    if(d){ctx.fillStyle=cmap(norm(d.a,amax));ctx.fillRect(cx-cs/2,cy-cs/2,cs+0.5,cs+0.5)}
+    else{ctx.fillStyle='#aab1bc';ctx.beginPath();ctx.arc(cx,cy,Math.max(1.5,Math.min(3,cs*0.12)),0,7);ctx.fill()}
+  }
+  // 目盛り
+  ctx.strokeStyle='rgba(0,0,0,.12)';ctx.lineWidth=1;
+  ctx.strokeRect(X(S.x0-S.step/2),Y(S.y0-S.step/2),Xn*cs,Yn*cs);
+  if(S.theory)drawTheory();
+  // 波源
+  [[-S.d/2,'#1f5fd6','S₁'],[S.d/2,'#e0342b','S₂']].forEach(([x,c,t])=>{
+    ctx.fillStyle='#fff';ctx.strokeStyle=c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(X(x),Y(0),7,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle=c;ctx.font='bold 14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(t,X(x),Y(0)-9);
+  });
+  // 選択点
+  const sx=X(px(sel.i)),sy=Y(py(sel.j));
+  ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.strokeRect(sx-cs/2-2,sy-cs/2-2,cs+4,cs+4);
+  ctx.strokeStyle=meas?'#e8590c':'#111';ctx.lineWidth=2;ctx.strokeRect(sx-cs/2-2,sy-cs/2-2,cs+4,cs+4);
+  // 凡例
+  if(S.scale==='db'){$('lgMin').textContent='−30 dB';$('lgMax').textContent='0 dB（最大）'}else{$('lgMin').textContent='0';$('lgMax').textContent='1（最大）'}
+}
+function drawTheory(){
+  const L=lamCm(),c=S.d/2;
+  ctx.save();ctx.beginPath();ctx.rect(X(S.x0-S.step/2),Y(Math.min(0,S.y0-S.step/2)),(nx())*S.step*sc,(S.y1+S.step/2-Math.min(0,S.y0-S.step/2))*sc);ctx.clip();
+  for(let m=0;m*L/2<2*c-1e-6;m++){
+    const D=m*L/2,e=D/L+(S.anti?0.5:0),con=Math.round(e*2)%2===0;
+    const a=D/2,b=Math.sqrt(c*c-a*a);
+    ctx.strokeStyle=con?'rgba(255,255,255,.95)':'rgba(0,0,0,.75)';ctx.lineWidth=con?2.5:2;ctx.setLineDash(con?[]:[6,5]);
+    for(const sg of m===0?[1]:[1,-1]){
+      ctx.beginPath();
+      if(m===0){ctx.moveTo(X(0),Y(0));ctx.lineTo(X(0),Y(S.y1+S.step))}
+      else{const U=Math.asinh((S.y1+S.step)/Math.max(b,1e-6));for(let s=0;s<=100;s++){const u=U*s/100,x=sg*a*Math.cosh(u),y=b*Math.sinh(u);s?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y))}}
+      ctx.stroke();
+    }
+  }
+  ctx.restore();ctx.setLineDash([]);
+}
+function showInfo(){
+  const x=px(sel.i),y=py(sel.j),d=S.data[sel.i+','+sel.j];
+  const r1=Math.hypot(x+S.d/2,y),r2=Math.hypot(x-S.d/2,y),dp=Math.abs(r1-r2)/lamCm();
+  let s=`点 (${x}, ${y}) cm　経路差 ${dp.toFixed(2)} λ`;
+  if(d){let amax=0;for(const k in S.data)amax=Math.max(amax,S.data[k].a);s+=`<br>相対振幅 ${(d.a/amax).toFixed(2)}（${dB(d.a/amax).toFixed(1)} dB）　SN比 ${(dB(d.a)-dB(d.n)).toFixed(0)} dB`}
+  else s+='<br>未測定';
+  $('info').innerHTML=s+`　<span style="color:#5b6472">測定済み ${Object.keys(S.data).length}/${nx()*ny()}</span>`;
+}
+cv.addEventListener('pointerdown',e=>{
+  if(meas)return;
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left-ox)/sc+vx0,y=(e.clientY-r.top-oy)/sc+vy0;
+  const i=Math.round((x-S.x0)/S.step),j=Math.round((y-S.y0)/S.step);
+  if(i<0||j<0||i>=nx()||j>=ny())return;
+  sel={i,j};draw();showInfo();
+  if(S.tap)startMeasure();
+});
+function setStatus(t,c){const el=$('status');el.textContent=t;el.className=c||''}
+
+// ---------- データ操作 ----------
+$('bUndo').addEventListener('click',()=>{const k=S.order.pop();if(!k)return;delete S.data[k];const[i,j]=k.split(',').map(Number);sel={i,j};save();draw();showInfo();setStatus('1つ戻しました')});
+$('bClear').addEventListener('click',()=>{if(!Object.keys(S.data).length)return;if(!confirm('すべての測定データを消しますか？'))return;S.data={};S.order=[];sel={i:0,j:0};save();draw();showInfo();setStatus('')});
+function csv(){
+  let amax=0;for(const k in S.data)amax=Math.max(amax,S.data[k].a);
+  const L=lamCm(),rows=[`# f=${S.f}Hz, 気温=${S.temp}℃, 波長=${L.toFixed(2)}cm, 波源間隔=${S.d}cm, 位相=${S.anti?'逆位相':'同位相'}`,'x_cm,y_cm,経路差_λ,振幅_相対,レベル_dB,雑音_dBFS,信号_dBFS,SN比_dB,時刻'];
+  for(let j=0;j<ny();j++)for(let i=0;i<nx();i++){
+    const d=S.data[i+','+j];if(!d)continue;const x=px(i),y=py(j);
+    const dp=Math.abs(Math.hypot(x+S.d/2,y)-Math.hypot(x-S.d/2,y))/L;
+    rows.push([x,y,dp.toFixed(3),(d.a/amax).toFixed(4),dB(d.a/amax).toFixed(2),dB(d.n).toFixed(1),dB(d.a).toFixed(1),(dB(d.a)-dB(d.n)).toFixed(1),new Date(d.t).toLocaleString('ja-JP')].join(','));
+  }
+  return rows.join('\n');
+}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+$('bCsv').addEventListener('click',()=>dl(new Blob(['\ufeff'+csv()],{type:'text/csv'}),`干渉マップ_${stamp()}.csv`));
+$('bCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv());setStatus('CSVをコピーしました','ok')}catch(e){setStatus('コピーできませんでした','err')}});
+$('bPng').addEventListener('click',()=>cv.toBlob(b=>b&&dl(b,`干渉マップ_${stamp()}.png`)));
+
+window.addEventListener('resize',layout);
+fillUI();layout();
+if(!Object.keys(S.data).length)$('dSet').open=true;
+}
+</script>
+</body>
+</html>
